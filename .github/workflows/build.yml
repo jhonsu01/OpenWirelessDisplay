@@ -61,6 +61,9 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          # 'tools' ya no existe en cmdline-tools 16 del runner: solo platform-tools.
+          packages: 'platform-tools'
 
       - name: Instalar plataformas SDK
         run: |
