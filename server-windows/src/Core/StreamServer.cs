@@ -69,8 +69,8 @@ public sealed class StreamServer : IDisposable
         _acceptThread = new Thread(AcceptLoop) { IsBackground = true, Name = "tcp-accept" };
         _acceptThread.Start();
 
-        Log?.Invoke($"Servidor iniciado en puerto {_port}. mDNS anunciando '{WireProtocol.ServiceType}'.");
-        Log?.Invoke($"PIN de emparejamiento: {_pin.CurrentPin}");
+        Log?.Invoke(Loc.T("srv.started", _port, WireProtocol.ServiceType));
+        Log?.Invoke(Loc.T("srv.pin", _pin.CurrentPin));
     }
 
     private void AcceptLoop()
@@ -99,10 +99,10 @@ public sealed class StreamServer : IDisposable
             // 1) HELLO
             if (!WireProtocol.ReadMessage(stream, out byte type, out byte[] payload) || type != WireProtocol.MsgHello)
             {
-                Log?.Invoke($"[{remote}] handshake invalido (sin HELLO).");
+                Log?.Invoke(Loc.T("srv.bad_handshake", remote));
                 return;
             }
-            Log?.Invoke($"[{remote}] conectado, solicitando PIN.");
+            Log?.Invoke(Loc.T("srv.connected", remote));
             WireProtocol.WriteMessage(stream, WireProtocol.MsgHelloAck,
                 JsonSerializer.Serialize(new { needPin = true, serverName = ServerName, protocol = WireProtocol.ProtocolVersion }));
 
@@ -121,23 +121,23 @@ public sealed class StreamServer : IDisposable
                     var (dw, dh) = ScreenCapturer.GetMonitorSize(_screenIndex);
                     WireProtocol.WriteMessage(stream, WireProtocol.MsgPinOk,
                         JsonSerializer.Serialize(new { width = dw, height = dh, fps = _targetFps }));
-                    Log?.Invoke($"[{remote}] PIN correcto. Emparejado.");
+                    Log?.Invoke(Loc.T("srv.paired", remote));
                     // Rotar PIN para el siguiente dispositivo (seguridad).
                     var next = _pin.Rotate();
                     PinChanged?.Invoke(next);
-                    Log?.Invoke($"Nuevo PIN para el proximo dispositivo: {next}");
+                    Log?.Invoke(Loc.T("srv.new_pin", next));
                 }
                 else
                 {
                     int left = PinManager.MaxAttempts - attempt - 1;
                     WireProtocol.WriteMessage(stream, WireProtocol.MsgPinFail,
-                        JsonSerializer.Serialize(new { reason = "PIN incorrecto", attemptsLeft = left }));
-                    Log?.Invoke($"[{remote}] PIN incorrecto. Intentos restantes: {left}.");
+                        JsonSerializer.Serialize(new { reason = "wrong_pin", attemptsLeft = left }));
+                    Log?.Invoke(Loc.T("srv.pin_wrong", remote, left));
                 }
             }
             if (!paired)
             {
-                Log?.Invoke($"[{remote}] emparejamiento fallido. Cerrando.");
+                Log?.Invoke(Loc.T("srv.pair_failed", remote));
                 return;
             }
 
@@ -145,7 +145,7 @@ public sealed class StreamServer : IDisposable
             var monitors = ScreenCapturer.ListMonitors();
             WireProtocol.WriteMessage(stream, WireProtocol.MsgMonitors, JsonSerializer.Serialize(new
             {
-                monitors = monitors.Select(m => new { index = m.Index, label = m.Label }),
+                monitors = monitors.Select(m => new { index = m.Index, label = m.Label, width = m.Width, height = m.Height, primary = m.Primary }),
                 @default = _screenIndex,
             }));
 
@@ -193,14 +193,14 @@ public sealed class StreamServer : IDisposable
         }
         catch (Exception ex)
         {
-            Log?.Invoke($"[{remote}] error: {ex.Message}");
+            Log?.Invoke(Loc.T("srv.client_error", remote, ex.Message));
         }
         finally
         {
             client.Close();
             if (counted)
                 ClientCountChanged?.Invoke(Interlocked.Decrement(ref _clientCount));
-            Log?.Invoke($"[{remote}] desconectado.");
+            Log?.Invoke(Loc.T("srv.disconnected", remote));
         }
     }
 
@@ -232,7 +232,7 @@ public sealed class StreamServer : IDisposable
             }
             catch (IOException) { break; }
             catch (ObjectDisposedException) { break; }
-            catch (Exception ex) { Log?.Invoke($"frame error: {ex.Message}"); break; }
+            catch (Exception ex) { Log?.Invoke(Loc.T("srv.frame_error", ex.Message)); break; }
 
             var elapsed = sw.Elapsed - start;
             var wait = frameInterval - elapsed;
@@ -253,11 +253,11 @@ public sealed class StreamServer : IDisposable
                 ctx.Injector = new InputInjector(fresh.SourceBounds);
                 old.Dispose();
             }
-            Log?.Invoke($"[{remote}] cambio al monitor #{index + 1}.");
+            Log?.Invoke(Loc.T("srv.switched", remote, index + 1));
         }
         catch (Exception ex)
         {
-            Log?.Invoke($"[{remote}] no se pudo cambiar al monitor #{index + 1}: {ex.Message}");
+            Log?.Invoke(Loc.T("srv.switch_failed", remote, index + 1, ex.Message));
         }
     }
 
@@ -285,7 +285,7 @@ public sealed class StreamServer : IDisposable
         // Cada cliente libera su propio capturador al desconectarse (ver HandleClient).
         _clientCount = 0;
         ClientCountChanged?.Invoke(0);
-        Log?.Invoke("Servidor detenido.");
+        Log?.Invoke(Loc.T("srv.stopped"));
     }
 
     public void Dispose() => Stop();

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERADO por execution/gen_android_strings.py. No editar a mano. -->
+<resources>
+    <string name="subtitle">このデバイスをワイヤレスモニターに</string>
+    <string name="searching">ネットワーク上のサーバーを検索中…</string>
+    <string name="no_servers">サーバーが見つかりません。同じ Wi-Fi ネットワークに接続しているか確認してください。</string>
+    <string name="enter_pin">サーバーに表示された PIN を入力してください</string>
+    <string name="connect">接続</string>
+    <string name="pair">ペアリング</string>
+    <string name="cancel">キャンセル</string>
+    <string name="connecting">接続中…</string>
+    <string name="pin_hint">6 桁の PIN</string>
+    <string name="connect_manual">IP アドレスで手動接続</string>
+    <string name="manual_help">サーバーに表示された IP（例: 192.168.1.8）と PIN を入力してください</string>
+    <string name="ip_hint">サーバーの IP</string>
+    <string name="manual_name">手動（%1$s）</string>
+    <string name="pin_wrong">PIN が違います（残り試行回数: %1$d）</string>
+    <string name="error_msg">エラー: %1$s</string>
+    <string name="err_unexpected">サーバーから予期しない応答がありました</string>
+    <string name="err_handshake">ハンドシェイクに失敗しました</string>
+    <string name="err_connection">接続エラー</string>
+    <string name="disconnected">切断されました</string>
+    <string name="choose_monitor">表示するモニターを選択</string>
+    <string name="view">表示</string>
+    <string name="monitor_label">モニター %1$d — %2$d×%3$d</string>
+    <string name="monitor_primary">%1$s（メイン）</string>
+    <string name="language">言語</string>
+    <string name="language_system">システムの言語</string>
+    <plurals name="servers_found">
+        <item quantity="other">%d 台のサーバーが見つかりました</item>
+    </plurals>
+</resources>

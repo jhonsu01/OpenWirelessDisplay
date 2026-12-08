@@ -173,9 +173,9 @@ public sealed class ScreenCapturer : IDisposable
         for (int i = 0; i < screens.Length; i++)
         {
             var s = screens[i];
-            string label = $"Monitor {i + 1} — {s.Bounds.Width}x{s.Bounds.Height}" +
-                           (s.Primary ? " (Principal)" : "");
-            list.Add(new MonitorInfo(i, label, s.Primary));
+            string label = Loc.T("monitor.label", i + 1, s.Bounds.Width, s.Bounds.Height) +
+                           (s.Primary ? Loc.T("monitor.primary") : "");
+            list.Add(new MonitorInfo(i, label, s.Primary, s.Bounds.Width, s.Bounds.Height));
         }
         return list;
     }
@@ -197,5 +197,5 @@ public sealed class ScreenCapturer : IDisposable
         _encoderParams.Dispose();
     }
 
-    public readonly record struct MonitorInfo(int Index, string Label, bool Primary);
+    public readonly record struct MonitorInfo(int Index, string Label, bool Primary, int Width, int Height);
 }

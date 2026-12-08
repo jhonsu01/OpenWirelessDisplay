@@ -27,7 +27,7 @@ public static class VirtualDisplayInstaller
 
     public static async Task RunAsync(Action<string> log)
     {
-        log("Buscando la ultima version del Virtual Display Driver...");
+        log(Loc.T("vdd.searching"));
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("OpenWirelessDisplay");
 
@@ -49,7 +49,7 @@ public static class VirtualDisplayInstaller
 
         if (url == null || name == null)
         {
-            log("No se encontro el paquete de control. Abriendo la pagina oficial de releases...");
+            log(Loc.T("vdd.no_package"));
             OpenShell(ReleasesPage);
             return;
         }
@@ -60,7 +60,7 @@ public static class VirtualDisplayInstaller
         Directory.CreateDirectory(dir);
         string zipPath = Path.Combine(dir, name);
 
-        log($"Descargando {name} (~70 MB). Esto puede tardar...");
+        log(Loc.T("vdd.downloading", name));
         using (var resp = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
         {
             resp.EnsureSuccessStatusCode();
@@ -71,7 +71,7 @@ public static class VirtualDisplayInstaller
 
         string extract = Path.Combine(dir, "extracted");
         try { if (Directory.Exists(extract)) Directory.Delete(extract, true); } catch { }
-        log("Extrayendo paquete...");
+        log(Loc.T("vdd.extracting"));
         ZipFile.ExtractToDirectory(zipPath, extract);
 
         // Buscar el ejecutable de control (el mas grande con 'Control' en el nombre).
@@ -85,21 +85,21 @@ public static class VirtualDisplayInstaller
 
         if (exe == null)
         {
-            log("No se encontro el ejecutable. Abriendo la carpeta extraida para instalarlo manualmente...");
+            log(Loc.T("vdd.no_exe"));
             OpenShell(extract);
             return;
         }
 
-        log($"Abriendo la app del driver: {Path.GetFileName(exe)}.");
-        log(">> Acepta el aviso de Windows (UAC) y pulsa 'Install Driver' en esa app.");
+        log(Loc.T("vdd.opening", Path.GetFileName(exe)));
+        log(Loc.T("vdd.uac"));
         Process.Start(new ProcessStartInfo
         {
             FileName = exe,
             UseShellExecute = true,
             WorkingDirectory = Path.GetDirectoryName(exe)!
         });
-        log(">> Despues, en Config. de pantalla de Windows pon el monitor nuevo en 'Extender',");
-        log(">> y aqui pulsa 'Actualizar lista' para que aparezca el monitor virtual.");
+        log(Loc.T("vdd.after1"));
+        log(Loc.T("vdd.after2"));
     }
 
     private static void OpenShell(string target) =>

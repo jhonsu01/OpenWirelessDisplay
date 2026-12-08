@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using OpenWirelessDisplay.Core;
 
@@ -9,11 +10,55 @@ namespace OpenWirelessDisplay;
 public partial class MainWindow : Window
 {
     private StreamServer? _server;
+    private int _clients;
+    private bool _initializing = true;
 
     public MainWindow()
     {
         InitializeComponent();
+        LangCombo.ItemsSource = Loc.NativeNames;
+        LangCombo.SelectedIndex = Loc.CurrentIndex;
+        LangCombo.ToolTip = Loc.T("lang.tooltip");
+        ApplyTexts();
         LoadMonitors();
+        _initializing = false;
+    }
+
+    /// <summary>Aplica todos los textos de la UI en el idioma actual.</summary>
+    private void ApplyTexts()
+    {
+        Title = Loc.T("app.title");
+        SubtitleText.Text = Loc.T("app.subtitle");
+        LangCombo.ToolTip = Loc.T("lang.tooltip");
+        PinHeader.Text = Loc.T("pin.header");
+        PinHint.Text = Loc.T("pin.hint");
+        StatusHeader.Text = Loc.T("status.header");
+        MonitorHeader.Text = Loc.T("monitor.header");
+        RefreshButton.Content = Loc.T("btn.refresh");
+        VirtualButton.Content = Loc.T("btn.virtual");
+        StartButton.Content = Loc.T("btn.start");
+        StopButton.Content = Loc.T("btn.stop");
+        LogHeader.Text = Loc.T("log.header");
+        UpdateStatus();
+    }
+
+    private void UpdateStatus()
+    {
+        bool running = _server != null;
+        StatusText.Text = Loc.T(running ? "status.running" : "status.stopped");
+        InfoText.Text = running
+            ? Loc.T("info.format", MdnsResponder.GetLocalIPv4(), _server!.Port, _clients)
+            : Loc.T("info.format", "-", "-", 0);
+    }
+
+    private void LangCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_initializing || LangCombo.SelectedIndex < 0) return;
+        Loc.Set(Loc.Codes[LangCombo.SelectedIndex]);
+        ApplyTexts();
+        int prev = MonitorCombo.SelectedIndex;
+        LoadMonitors();
+        if (prev >= 0 && prev < MonitorCombo.Items.Count) MonitorCombo.SelectedIndex = prev;
     }
 
     private void LoadMonitors()
@@ -21,7 +66,6 @@ public partial class MainWindow : Window
         var monitors = ScreenCapturer.ListMonitors();
         // Items de texto plano (el indice del combo == indice del monitor).
         MonitorCombo.ItemsSource = monitors.Select(m => m.Label).ToList();
-        // Selecciona el principal por defecto.
         int sel = 0;
         for (int i = 0; i < monitors.Count; i++)
             if (monitors[i].Primary) { sel = i; break; }
@@ -32,34 +76,28 @@ public partial class MainWindow : Window
     {
         int prev = MonitorCombo.SelectedIndex;
         LoadMonitors();
-        int count = (MonitorCombo.ItemsSource as System.Collections.ICollection)?.Count ?? 0;
-        if (prev >= 0 && prev < count) MonitorCombo.SelectedIndex = prev;
-        OnLog("Lista de monitores actualizada.");
+        if (prev >= 0 && prev < MonitorCombo.Items.Count) MonitorCombo.SelectedIndex = prev;
+        OnLog(Loc.T("log.monitors_refreshed"));
     }
 
     private async void VirtualButton_Click(object sender, RoutedEventArgs e)
     {
-        var ok = MessageBox.Show(
-            "Se descargara e instalara el driver de pantalla virtual open-source (Virtual Display Driver). " +
-            "Windows pedira permiso (UAC). Tras instalarlo, ponlo en 'Extender' (Config. de pantalla) y pulsa " +
-            "'Actualizar lista'.\n\n¿Continuar?",
-            "Instalar monitor virtual", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (ok != MessageBoxResult.Yes) return;
+        if (!DarkDialog.Show(this, Loc.T("dlg.virtual.title"), Loc.T("dlg.virtual.body"), yesNo: true)) return;
 
         VirtualButton.IsEnabled = false;
         try
         {
-            await Core.VirtualDisplayInstaller.RunAsync(OnLog);
+            await VirtualDisplayInstaller.RunAsync(OnLog);
         }
         catch (Exception ex)
         {
-            OnLog($"ERROR instalando el driver: {ex.Message}");
-            OnLog("Abriendo la pagina oficial para instalarlo manualmente...");
+            OnLog(Loc.T("log.driver_error", ex.Message));
+            OnLog(Loc.T("log.driver_manual"));
             try
             {
                 System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
                 {
-                    FileName = Core.VirtualDisplayInstaller.ReleasesPage,
+                    FileName = VirtualDisplayInstaller.ReleasesPage,
                     UseShellExecute = true
                 });
             }
@@ -73,24 +111,25 @@ public partial class MainWindow : Window
         try
         {
             int screenIndex = MonitorCombo.SelectedIndex >= 0 ? MonitorCombo.SelectedIndex : 0;
-            _server = new StreamServer(Environment.MachineName, screenIndex: screenIndex);
-            _server.Log += OnLog;
-            _server.ClientCountChanged += OnClientCountChanged;
-            _server.PinChanged += OnPinChanged;
-            _server.Start();
+            var server = new StreamServer(Environment.MachineName, screenIndex: screenIndex);
+            server.Log += OnLog;
+            server.ClientCountChanged += OnClientCountChanged;
+            server.PinChanged += OnPinChanged;
+            server.Start();
+            _server = server;
+            _clients = 0;
 
-            PinText.Text = _server.CurrentPin;
+            PinText.Text = server.CurrentPin;
             StatusDot.Fill = (Brush)FindResource("SuccessBrush");
-            StatusText.Text = "Activo";
-            InfoText.Text = $"IP: {MdnsResponder.GetLocalIPv4()}    Puerto: {_server.Port}    Clientes: 0";
+            UpdateStatus();
             StartButton.IsEnabled = false;
             StopButton.IsEnabled = true;
             MonitorCombo.IsEnabled = false;
         }
         catch (Exception ex)
         {
-            OnLog($"ERROR al iniciar: {ex.Message}");
-            MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
+            OnLog(Loc.T("log.start_error", ex.Message));
+            DarkDialog.Show(this, Loc.T("dlg.error.title"), ex.Message, yesNo: false);
         }
     }
 
@@ -98,10 +137,10 @@ public partial class MainWindow : Window
     {
         _server?.Stop();
         _server = null;
+        _clients = 0;
         StatusDot.Fill = (Brush)FindResource("DangerBrush");
-        StatusText.Text = "Detenido";
         PinText.Text = "------";
-        InfoText.Text = "IP: -    Puerto: -    Clientes: 0";
+        UpdateStatus();
         StartButton.IsEnabled = true;
         StopButton.IsEnabled = false;
         MonitorCombo.IsEnabled = true;
@@ -113,8 +152,8 @@ public partial class MainWindow : Window
     private void OnClientCountChanged(int count) =>
         Dispatcher.Invoke(() =>
         {
-            if (_server != null)
-                InfoText.Text = $"IP: {MdnsResponder.GetLocalIPv4()}    Puerto: {_server.Port}    Clientes: {count}";
+            _clients = count;
+            if (_server != null) UpdateStatus();
         });
 
     private void OnLog(string message) =>
@@ -134,17 +173,6 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
-        try
-        {
-            var hwnd = new System.Windows.Interop.WindowInteropHelper(this).Handle;
-            int useDark = 1;
-            // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win11 / Win10 20H1+); 19 = builds previas.
-            if (DwmSetWindowAttribute(hwnd, 20, ref useDark, sizeof(int)) != 0)
-                DwmSetWindowAttribute(hwnd, 19, ref useDark, sizeof(int));
-        }
-        catch { /* dwmapi no disponible: ignorar */ }
+        DarkTitleBar.Apply(this);
     }
-
-    [System.Runtime.InteropServices.DllImport("dwmapi.dll", SetLastError = true)]
-    private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 }

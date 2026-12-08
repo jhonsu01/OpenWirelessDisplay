@@ -10,6 +10,30 @@ que toma `version.json` como fuente unica de verdad y la propaga al servidor
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+### Added
+- **9 idiomas** en ambas apps: English, Español, Português, Français, Deutsch, Русский, 简体中文,
+  日本語, 한국어.
+  - **Servidor Windows:** detecta el idioma de Windows; selector 🌐 en la cabecera (cambio en
+    caliente, se recuerda en `%APPDATA%\OpenWirelessDisplay\lang.txt`; `OWD_LANG` lo fuerza).
+    Textos en `server-windows/src/Core/Loc.cs`, incluidos registro e instalador del driver.
+  - **App Android:** sigue el idioma del teléfono; botón 🌐 con selector (AppCompat per-app
+    locales) y, en Android 13+, *Ajustes › Idioma de la app* (`locales_config.xml`). Plurales
+    correctos (ruso incluido). Recursos generados desde una sola tabla con
+    `execution/gen_android_strings.py`.
+- **README en 9 idiomas** (`README.md` en inglés + `README.<idioma>.md`) con barra de idiomas.
+- **Compilación reproducible en Docker** del APK (`docker/android-builder.Dockerfile` +
+  `execution/build_apk_docker.ps1`), mismo toolchain que el CI (JDK 17 + SDK 34).
+- **Gradle wrapper 8.9** en el cliente; el CI y las builds locales usan `./gradlew`.
+### Changed
+- El servidor envía en `MSG_MONITORS` también `width`, `height` y `primary`; el teléfono rotula
+  los monitores en **su** idioma (compatible con el protocolo v2). El motivo de PIN fallido se
+  envía como código (`wrong_pin`) y el cliente lo traduce.
+### Fixed
+- **Tema oscuro completo en el servidor:** el fondo exterior de la ventana era blanco (el estilo
+  implícito de `Window` no se aplica a `MainWindow`), lo que hacía ver el título "lavado". Además,
+  barra de desplazamiento y tooltips oscuros, y diálogos propios oscuros en lugar de `MessageBox`.
+
 ## [0.2.1] - 2026-06-28
 ### Fixed
 - **Cursor visible en los monitores virtuales.** GDI (`CopyFromScreen`) no captura el cursor

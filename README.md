@@ -1,148 +1,139 @@
 # OpenWirelessDisplay
 
 <div align="center">
-  <img src="./assets/banner.png" alt="OpenWirelessDisplay  Banner" width="100%" />
+  <img src="./assets/banner.png" alt="OpenWirelessDisplay banner" width="100%" />
 
-  </div>
+**English** · [Español](README.es.md) · [Português](README.pt.md) · [Français](README.fr.md) · [Deutsch](README.de.md) · [Русский](README.ru.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+</div>
 
-Alternativa **open source (MIT)** a Spacedesk: convierte uno o varios dispositivos **Android**
-en **monitores secundarios inalámbricos** (espejo o **extendido**) de una PC **Windows**, en la
-misma red Wi-Fi/LAN.
+An **open-source (MIT)** alternative to Spacedesk: turn one or more **Android** devices into
+**wireless secondary monitors** (mirror or **extended**) for a **Windows** PC on the same
+Wi-Fi/LAN.
 
-> **Estado: estable** ✅ — versión **v0.2.1**, probada en PC (Windows 11) y Android.
-> Descarga el MSI y el APK en **[Releases](https://github.com/jhonsu01/OpenWirelessDisplay/releases/latest)**.
+> **Status: stable** ✅ — tested on Windows 11 and Android.
+> Download the MSI and the APK from **[Releases](https://github.com/jhonsu01/OpenWirelessDisplay/releases/latest)**.
 
-## Características
+## Features
 
-- 🔒 **Emparejamiento por PIN** (6 dígitos, rotación tras cada vínculo).
-- 📡 **Autodetección** en la red local vía **mDNS/DNS-SD** (sin teclear IPs) + **conexión manual por IP**.
-- 🖥️➡️📱 **Modo extendido**: usa el teléfono como un monitor **nuevo** (no solo espejo) mediante un
-  driver de pantalla virtual open-source, instalable con un botón desde la app.
-- 👥 **Multi-dispositivo**: cada teléfono puede ver **un monitor distinto** a la vez (físico o virtual).
-- 🖱️ **Cursor visible** en los monitores virtuales (compuesto en el frame) para arrastrar ventanas.
-- ⚡ **Baja latencia**: reescalado + descarte de cuadros atrasados (decodifica solo el más reciente).
-- 🌙 **Tema oscuro** completo en ambas aplicaciones.
-- 📦 Salidas: **MSI** (Windows) y **APK** (Android), generadas por CI con versión en el nombre.
-- 🔖 **Gestión de versiones** automática (SemVer) desde una fuente única (`version.json`).
+- 🔒 **PIN pairing** (6 digits, rotated after every pairing).
+- 📡 **Automatic discovery** on the local network via **mDNS/DNS-SD** + **manual connection by IP**.
+- 🖥️➡️📱 **Extended mode**: use the phone as a **new** monitor (not just a mirror) through an
+  open-source virtual display driver, installable with one button from the app.
+- 👥 **Multi-device**: each phone can show **a different monitor** at the same time.
+- 🖱️ **Visible cursor** on virtual monitors, so you can drag windows across screens.
+- ⚡ **Low latency**: downscaling + dropping late frames (only the newest frame is decoded).
+- 🌍 **9 languages** in both apps (auto-detected, switchable at any time).
+- 🌙 **Fully dark theme** in both apps.
+- 📦 **MSI** (Windows) and **APK** (Android) built by CI, with the version in the file name.
 
-> **Modo extendido:** requiere instalar un driver de pantalla virtual (un clic en **"+ Monitor
-> virtual"** dentro de la app). Guía: [`docs/MODO-EXTENDIDO.md`](docs/MODO-EXTENDIDO.md).
-> También se incluye el *scaffold* de un driver IDD propio en
-> [`server-windows/driver/`](server-windows/driver/README.md) como alternativa futura.
+## Quick start
 
----
+1. Install the **MSI** on Windows and open **OpenWirelessDisplay Server**.
+2. *(Optional, to extend)* Press **"+ Virtual monitor"** to install the driver, set it to
+   **"Extend"** in Windows Display settings and press **"↻ Refresh list"**.
+3. Pick the **monitor to share** and press **Start**. You will see a **PIN** and the IP.
+4. Open the **OpenWirelessDisplay** app on Android (same Wi-Fi). The PC shows up by itself
+   (or use **"Connect by IP manually"**). Type the **PIN** and pair.
+5. If the server offers several monitors, **choose which one to view**. Touches control the
+   cursor on that monitor; **each device can view a different monitor**.
 
-## Arquitectura
+> The MSI adds the Windows Firewall rules it needs (TCP 7345 and mDNS UDP 5353).
+
+## Extended mode (a new monitor, not a mirror)
+
+Windows only creates a new monitor through a virtual display driver. The **"+ Virtual monitor"**
+button downloads the official open-source
+[Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) and launches
+its installer. Step-by-step guide: [`docs/MODO-EXTENDIDO.md`](docs/MODO-EXTENDIDO.md).
+
+## Languages
+
+English · Español · Português · Français · Deutsch · Русский · 简体中文 · 日本語 · 한국어
+
+- **Windows server:** follows the Windows language; change it with the 🌐 selector (remembered).
+- **Android app:** follows the phone language; change it with the 🌐 button, or on Android 13+
+  in *Settings › Apps › OpenWirelessDisplay › Language*.
+- Translations live in [`server-windows/src/Core/Loc.cs`](server-windows/src/Core/Loc.cs) and
+  [`execution/gen_android_strings.py`](execution/gen_android_strings.py) (generates the
+  Android `strings.xml` files).
+
+## Architecture
 
 ```
-  SERVIDOR (Windows, .NET 8 / WPF)              CLIENTE (Android, Kotlin)
+  SERVER (Windows, .NET 8 / WPF)                 CLIENT (Android, Kotlin)
   ┌───────────────────────────────┐            ┌───────────────────────────────┐
-  │ ScreenCapturer (GDI → JPEG)    │            │ DiscoveryManager (NsdManager)  │
-  │ MdnsResponder (DNS-SD)         │  mDNS  ◄───┤  descubre _openwdisplay._tcp   │
-  │ PinManager (PIN 6 díg.)        │            │ PairingDialog (PIN)            │
-  │ StreamServer (TCP)             │  TCP   ───►│ VideoClient (handshake + RX)   │
-  │   ├─ handshake PIN             │  frames    │ DisplayActivity (SurfaceView)  │
-  │   ├─ frames (MJPEG)            │  ◄────►    │ LowLatencyVideoPlayer (H.264*) │
-  │   └─ input (SendInput)         │  input     │ onTouchEvent → coords 0..1     │
-  └───────────────────────────────┘            └───────────────────────────────┘
-        * ruta H.264/MediaCodec lista para sustituir a MJPEG (ver guía, Fase 3)
+  │ ScreenCapturer (GDI → JPEG)   │            │ DiscoveryManager (NsdManager) │
+  │ MdnsResponder (DNS-SD)        │  mDNS  ◄───┤  finds _openwdisplay._tcp    │
+  │ PinManager (6-digit PIN)      │            │ PIN dialog + monitor picker   │
+  │ StreamServer (TCP, 1 capturer │  TCP   ───►│ VideoClient (handshake + RX)  │
+  │   per client, live switching) │  frames    │ DisplayActivity (SurfaceView) │
+  │ InputInjector (SendInput)     │  ◄────     │ touch → coords 0..1           │
+  └───────────────────────────────┘  input     └───────────────────────────────┘
 ```
 
-Protocolo binario compartido: `[1 byte Type][4 bytes BE Length][Payload]`. Definición en
-[`server-windows/src/Protocol/WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs)
-y su paridad en [`client-android/.../WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt).
+Binary protocol (v2): `[1 byte Type][4 bytes BE Length][Payload]`. See
+[`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) and
+[`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt).
 
-## Estructura del repo
+## Repository layout
 
 ```
 .
-├── server-windows/        # Servidor .NET 8 (WPF, tema oscuro) + MSI (WiX) + driver IDD (scaffold C++)
-├── client-android/        # Cliente Kotlin (tema oscuro Material 3) + Gradle
-├── execution/             # bump_version.py (gestión de versiones determinística)
-├── directives/            # Directiva del marco de orquestación (CLAUDE.md)
-├── memory/                # Memoria persistente PARA del agente
-├── .github/workflows/     # CI/CD: build.yml (MSI+APK), release.yml (GitHub Release)
-├── version.json           # Fuente única de versión
+├── server-windows/      # .NET 8 server (WPF) + MSI (WiX) + native IDD driver scaffold (C++)
+├── client-android/      # Kotlin client (Material 3) + Gradle wrapper
+├── docker/              # Reproducible Android build image
+├── execution/           # Versioning, Android strings generator, Docker build script
+├── docs/                # Guides (extended mode)
+├── .github/workflows/   # CI: build.yml (MSI + APK), release.yml (GitHub Release)
+├── version.json         # Single source of truth for the version
 └── CHANGELOG.md
 ```
 
-## Compilar el servidor (Windows) → MSI
+## Build
 
-Requisitos: .NET 8 SDK.
+**Windows server → MSI** (.NET 8 SDK):
 
-```bash
-# 1) Sincroniza la versión a los archivos de build
+```powershell
 python execution/bump_version.py sync
-
-# 2) Publica self-contained (no requiere runtime instalado en el destino)
 cd server-windows
 dotnet publish src/OpenWirelessDisplay.Server.csproj -c Release -r win-x64 --self-contained true -o installer/publish
-
-# 3) Construye el MSI (WiX 5)
 dotnet tool install --global wix --version 5.0.2
+wix extension add -g WixToolset.Firewall.wixext/5.0.2
 cd installer
-wix build Package.wxs -arch x64 -o OpenWirelessDisplay-Server-<version>.msi
+wix build Package.wxs -arch x64 -ext WixToolset.Firewall.wixext -o OpenWirelessDisplay-Server-<version>.msi
 ```
 
-## Compilar el cliente (Android) → APK
+**Android client → APK** — natively (JDK 17 + Android SDK 34) or in Docker (no local SDK):
 
-Requisitos: JDK 17 + Android SDK (platform-34, build-tools 34).
-
-```bash
-cd client-android
-gradle wrapper          # genera ./gradlew la primera vez
-./gradlew assembleDebug # APK en app/build/outputs/apk/debug/app-debug.apk
+```powershell
+cd client-android; .\gradlew assembleDebug       # app/build/outputs/apk/debug/
+.\execution\build_apk_docker.ps1                 # .tmp/docker-apk/
 ```
 
-O simplemente haz **push a GitHub**: el workflow [`build.yml`](.github/workflows/build.yml)
-genera el MSI y el APK como artefactos. Un **tag `vX.Y.Z`** dispara
-[`release.yml`](.github/workflows/release.yml), que publica una Release con ambos binarios.
+Or just **push to GitHub**: [`build.yml`](.github/workflows/build.yml) builds both, and a
+**`vX.Y.Z` tag** runs [`release.yml`](.github/workflows/release.yml), which publishes a Release.
 
-## Uso
+## Versioning
 
-1. Instala el **MSI** en Windows y abre **OpenWirelessDisplay Server**.
-2. (Opcional, para extender) Pulsa **"+ Monitor virtual"** para instalar el driver, ponlo en
-   **"Extender"** (Config. de pantalla) y pulsa **"↻ Actualizar lista"**.
-3. Elige el **monitor a compartir** y pulsa **Iniciar**. Verás un **PIN** y la IP.
-4. Abre la app **OpenWirelessDisplay** en Android (misma Wi-Fi). El PC aparece solo (o usa
-   **"Conectar por IP manualmente"**). Escribe el **PIN** y empareja.
-5. Si el servidor ofrece varios monitores, **elige cuál ver** en el diálogo de la app. Los toques
-   controlan el cursor sobre ese monitor; **cada dispositivo puede ver un monitor distinto**.
+`version.json` is the single source of truth. `execution/bump_version.py` propagates it to .NET
+(MSI) and Android (`versionName`/`versionCode`) and updates the `CHANGELOG`.
 
-> Permite la app a través del **Firewall de Windows** la primera vez (el MSI ya añade las reglas
-> para TCP 7345 y mDNS UDP 5353).
-
-## Gestión de versiones
-
-`version.json` es la fuente única. `execution/bump_version.py` propaga a `.NET` (MSI) y
-`Android` (`versionName`/`versionCode`) y actualiza el `CHANGELOG`.
-
-```bash
-python execution/bump_version.py patch   # 0.1.0 → 0.1.1
-python execution/bump_version.py minor   # 0.1.0 → 0.2.0
-python execution/bump_version.py major   # 0.1.0 → 1.0.0
-python execution/bump_version.py set 1.2.3
+```powershell
+python execution/bump_version.py patch   # 0.3.0 → 0.3.1
+python execution/bump_version.py minor   # 0.3.0 → 0.4.0
 ```
 
-## Modo extendido (monitor nuevo, no espejo)
+## Roadmap
 
-Para usar el teléfono como un **monitor extendido** (arrastrar ventanas) hace falta un driver
-de pantalla virtual. Guía paso a paso: **[docs/MODO-EXTENDIDO.md](docs/MODO-EXTENDIDO.md)**
-(instalar un driver IDD open-source firmado y seleccionarlo en "Monitor a compartir").
+- [x] PIN + mDNS + mirror + input + MSI + APK (CI).
+- [x] Monitor picker, extended mode (virtual driver), multi-device (protocol v2).
+- [x] Visible cursor on virtual monitors, low latency.
+- [x] 9 languages and a fully dark theme.
+- [ ] Own native IDD driver (`server-windows/driver/`).
+- [ ] Hardware H.264/H.265 encoding (NVENC/AMF/QuickSync) + MediaCodec.
+- [ ] Low-latency WebRTC/UDP transport (TCP today).
+- [ ] Wireless audio.
 
-## Hoja de ruta
-
-- [x] MVP: PIN + mDNS + espejo (MJPEG) + input + MSI + APK (CI).
-- [x] Selector de monitor a compartir + mapeo de input multi-monitor.
-- [x] Modo extendido vía driver virtual open-source (botón integrado, ver `docs/MODO-EXTENDIDO.md`).
-- [x] Multi-dispositivo: cada cliente ve un monitor distinto (protocolo v2).
-- [x] Cursor visible en monitores virtuales.
-- [x] Baja latencia (reescalado + descarte de cuadros).
-- [ ] Driver IDD nativo propio (`server-windows/driver/`, alternativa al externo).
-- [ ] Codificación H.264/H.265 por hardware (NVENC/AMF/QuickSync) + MediaCodec.
-- [ ] Transporte WebRTC/UDP de baja latencia (hoy TCP).
-- [ ] Audio inalámbrico.
-
-## Licencia
+## License
 
 [MIT](LICENSE).

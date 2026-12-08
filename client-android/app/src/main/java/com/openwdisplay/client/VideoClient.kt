@@ -16,6 +16,15 @@ import kotlin.concurrent.thread
  * BitmapFactory). La ruta de alto rendimiento (H.264 -> MediaCodec, ver
  * [LowLatencyVideoPlayer]) es intercambiable manteniendo el mismo protocolo.
  */
+/** Monitor ofrecido por el servidor (datos estructurados para rotularlo en el idioma del telefono). */
+data class MonitorOption(
+    val index: Int,
+    val width: Int,
+    val height: Int,
+    val primary: Boolean,
+    val serverLabel: String,
+)
+
 class VideoClient(
     private val host: String,
     private val port: Int,
@@ -26,7 +35,7 @@ class VideoClient(
         fun onPaired(width: Int, height: Int, fps: Int)
         fun onPinFailed(reason: String, attemptsLeft: Int)
         /** El servidor ofrece varios monitores; el usuario elige uno (llamar a selectMonitor). */
-        fun onMonitors(labels: List<String>, indices: List<Int>, defaultIndex: Int)
+        fun onMonitors(options: List<MonitorOption>, defaultIndex: Int)
         fun onFrame(bitmap: Bitmap)
         fun onError(message: String)
         fun onDisconnected()
@@ -71,7 +80,7 @@ class VideoClient(
 
             val ack = WireProtocol.readMessage(input)
             if (ack.type != WireProtocol.MSG_HELLO_ACK) {
-                listener.onError("Respuesta inesperada del servidor")
+                listener.onError(ERR_UNEXPECTED)
                 return
             }
 
@@ -85,11 +94,11 @@ class VideoClient(
                 }
                 WireProtocol.MSG_PIN_FAIL -> {
                     val j = JSONObject(String(pinResp.payload, Charsets.UTF_8))
-                    listener.onPinFailed(j.optString("reason", "PIN incorrecto"), j.optInt("attemptsLeft", 0))
+                    listener.onPinFailed(j.optString("reason", "wrong_pin"), j.optInt("attemptsLeft", 0))
                     return
                 }
                 else -> {
-                    listener.onError("Handshake fallido")
+                    listener.onError(ERR_HANDSHAKE)
                     return
                 }
             }
@@ -103,16 +112,23 @@ class VideoClient(
                 first.type == WireProtocol.MSG_MONITORS -> {
                     val j = JSONObject(String(first.payload, Charsets.UTF_8))
                     val arr = j.getJSONArray("monitors")
-                    val labels = ArrayList<String>(arr.length())
-                    val indices = ArrayList<Int>(arr.length())
+                    val options = ArrayList<MonitorOption>(arr.length())
                     for (i in 0 until arr.length()) {
                         val o = arr.getJSONObject(i)
-                        indices.add(o.getInt("index"))
-                        labels.add(o.optString("label", "Monitor ${o.getInt("index") + 1}"))
+                        val idx = o.getInt("index")
+                        options.add(
+                            MonitorOption(
+                                index = idx,
+                                width = o.optInt("width", 0),
+                                height = o.optInt("height", 0),
+                                primary = o.optBoolean("primary", false),
+                                serverLabel = o.optString("label", "Monitor ${idx + 1}"),
+                            )
+                        )
                     }
-                    val def = j.optInt("default", indices.firstOrNull() ?: 0)
-                    if (indices.size > 1) listener.onMonitors(labels, indices, def)
-                    val chosen = if (indices.size > 1) awaitSelection(def) else def
+                    val def = j.optInt("default", options.firstOrNull()?.index ?: 0)
+                    if (options.size > 1) listener.onMonitors(options, def)
+                    val chosen = if (options.size > 1) awaitSelection(def) else def
                     WireProtocol.writeMessage(out!!, WireProtocol.MSG_SELECT_MONITOR, WireProtocol.encodeInt32BE(chosen))
                 }
                 first.type == WireProtocol.MSG_FRAME && first.payload.size > 8 -> {
@@ -136,7 +152,7 @@ class VideoClient(
         } catch (e: Exception) {
             if (running) {
                 Log.w(TAG, "Sesion terminada: ${e.message}")
-                listener.onError(e.message ?: "Error de conexion")
+                listener.onError(e.message ?: ERR_CONNECTION)
             }
         } finally {
             close()
@@ -216,5 +232,10 @@ class VideoClient(
 
     companion object {
         private const val TAG = "VideoClient"
+
+        // Codigos de error neutros: la UI los traduce con recursos de string.
+        const val ERR_UNEXPECTED = "owd:unexpected"
+        const val ERR_HANDSHAKE = "owd:handshake"
+        const val ERR_CONNECTION = "owd:connection"
     }
 }

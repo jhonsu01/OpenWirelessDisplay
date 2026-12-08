@@ -9,6 +9,8 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.openwdisplay.client.databinding.ActivityMainBinding
@@ -33,6 +35,30 @@ class MainActivity : AppCompatActivity() {
         discovery.onChanged = { servers -> runOnUiThread { renderServers(servers) } }
 
         binding.manualButton.setOnClickListener { showManualDialog() }
+        binding.langButton.setOnClickListener { showLanguageDialog() }
+    }
+
+    /** Selector de idioma de la app (AppCompat per-app locales; persiste solo). */
+    private fun showLanguageDialog() {
+        val tags = arrayOf("", "en", "es", "pt", "fr", "de", "ru", "zh-CN", "ja", "ko")
+        val names = arrayOf(
+            getString(R.string.language_system), "English", "Español", "Português", "Français",
+            "Deutsch", "Русский", "简体中文", "日本語", "한국어",
+        )
+        val current = AppCompatDelegate.getApplicationLocales().toLanguageTags()
+        val sel = tags.indexOfFirst { it.isNotEmpty() && current.startsWith(it.substringBefore('-')) }
+            .let { if (it < 0 || current.isEmpty()) 0 else it }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.language)
+            .setSingleChoiceItems(names, sel) { dialog, which ->
+                dialog.dismiss()
+                AppCompatDelegate.setApplicationLocales(
+                    if (tags[which].isEmpty()) LocaleListCompat.getEmptyLocaleList()
+                    else LocaleListCompat.forLanguageTags(tags[which])
+                )
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
     }
 
     private fun showManualDialog() {
@@ -44,7 +70,7 @@ class MainActivity : AppCompatActivity() {
                 val ip = dialogBinding.ipInput.text?.toString()?.trim().orEmpty()
                 val pin = dialogBinding.pinInput.text?.toString()?.trim().orEmpty()
                 if (ip.isNotEmpty()) {
-                    launchDisplay(DiscoveryManager.Server("Manual ($ip)", ip, WireProtocol.DEFAULT_PORT), pin)
+                    launchDisplay(DiscoveryManager.Server(getString(R.string.manual_name, ip), ip, WireProtocol.DEFAULT_PORT), pin)
                 }
             }
             .setNegativeButton(R.string.cancel, null)
@@ -71,7 +97,7 @@ class MainActivity : AppCompatActivity() {
             binding.statusText.text = getString(R.string.no_servers)
             return
         }
-        binding.statusText.text = "${servers.size} servidor(es) encontrado(s)"
+        binding.statusText.text = resources.getQuantityString(R.plurals.servers_found, servers.size, servers.size)
         binding.progress.visibility = View.GONE
 
         for (server in servers) {

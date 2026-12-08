@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERADO por execution/gen_android_strings.py. No editar a mano. -->
+<resources>
+    <string name="subtitle">Transformez cet appareil en écran sans fil</string>
+    <string name="searching">Recherche de serveurs sur le réseau…</string>
+    <string name="no_servers">Aucun serveur trouvé. Vérifiez que vous êtes sur le même réseau Wi-Fi.</string>
+    <string name="enter_pin">Saisissez le code PIN affiché sur le serveur</string>
+    <string name="connect">Se connecter</string>
+    <string name="pair">Appairer</string>
+    <string name="cancel">Annuler</string>
+    <string name="connecting">Connexion…</string>
+    <string name="pin_hint">Code PIN à 6 chiffres</string>
+    <string name="connect_manual">Se connecter par IP manuellement</string>
+    <string name="manual_help">Saisissez l\'IP affichée par le serveur (ex. : 192.168.1.8) et le code PIN</string>
+    <string name="ip_hint">IP du serveur</string>
+    <string name="manual_name">Manuel (%1$s)</string>
+    <string name="pin_wrong">Code PIN incorrect (tentatives restantes : %1$d)</string>
+    <string name="error_msg">Erreur : %1$s</string>
+    <string name="err_unexpected">Réponse inattendue du serveur</string>
+    <string name="err_handshake">Échec de la négociation</string>
+    <string name="err_connection">Erreur de connexion</string>
+    <string name="disconnected">Déconnecté</string>
+    <string name="choose_monitor">Choisissez l\'écran à afficher</string>
+    <string name="view">Afficher</string>
+    <string name="monitor_label">Écran %1$d — %2$d×%3$d</string>
+    <string name="monitor_primary">%1$s (Principal)</string>
+    <string name="language">Langue</string>
+    <string name="language_system">Langue du système</string>
+    <plurals name="servers_found">
+        <item quantity="one">%d serveur trouvé</item>
+        <item quantity="other">%d serveurs trouvés</item>
+    </plurals>
+</resources>

@@ -71,14 +71,19 @@ class DisplayActivity : AppCompatActivity(), VideoClient.Listener, SurfaceHolder
         binding.overlay.postDelayed({ binding.overlay.visibility = View.GONE }, 2000)
     }
 
-    override fun onMonitors(labels: List<String>, indices: List<Int>, defaultIndex: Int) {
+    override fun onMonitors(options: List<MonitorOption>, defaultIndex: Int) {
         runOnUiThread {
-            val defaultPos = indices.indexOf(defaultIndex).coerceAtLeast(0)
+            val labels = options.map { o ->
+                val base = if (o.width > 0) getString(R.string.monitor_label, o.index + 1, o.width, o.height)
+                           else o.serverLabel
+                if (o.primary && o.width > 0) getString(R.string.monitor_primary, base) else base
+            }
+            val defaultPos = options.indexOfFirst { it.index == defaultIndex }.coerceAtLeast(0)
             var chosen = defaultPos
             com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
-                .setTitle("Elige el monitor a ver")
+                .setTitle(R.string.choose_monitor)
                 .setSingleChoiceItems(labels.toTypedArray(), defaultPos) { _, which -> chosen = which }
-                .setPositiveButton("Ver") { _, _ -> client?.selectMonitor(indices[chosen]) }
+                .setPositiveButton(R.string.view) { _, _ -> client?.selectMonitor(options[chosen].index) }
                 .setCancelable(false)
                 .show()
         }
@@ -87,7 +92,7 @@ class DisplayActivity : AppCompatActivity(), VideoClient.Listener, SurfaceHolder
     override fun onPinFailed(reason: String, attemptsLeft: Int) {
         runOnUiThread {
             binding.overlay.visibility = View.VISIBLE
-            binding.overlay.text = "$reason (intentos restantes: $attemptsLeft)"
+            binding.overlay.text = getString(R.string.pin_wrong, attemptsLeft)
             binding.overlay.postDelayed({ finish() }, 1800)
         }
     }
@@ -108,7 +113,15 @@ class DisplayActivity : AppCompatActivity(), VideoClient.Listener, SurfaceHolder
     override fun onError(message: String) {
         runOnUiThread {
             binding.overlay.visibility = View.VISIBLE
-            binding.overlay.text = "Error: $message"
+            binding.overlay.text = getString(
+                R.string.error_msg,
+                when (message) {
+                    VideoClient.ERR_UNEXPECTED -> getString(R.string.err_unexpected)
+                    VideoClient.ERR_HANDSHAKE -> getString(R.string.err_handshake)
+                    VideoClient.ERR_CONNECTION -> getString(R.string.err_connection)
+                    else -> message
+                },
+            )
         }
     }
 
@@ -116,7 +129,7 @@ class DisplayActivity : AppCompatActivity(), VideoClient.Listener, SurfaceHolder
         runOnUiThread {
             if (!isFinishing) {
                 binding.overlay.visibility = View.VISIBLE
-                binding.overlay.text = "Desconectado"
+                binding.overlay.text = getString(R.string.disconnected)
             }
         }
     }

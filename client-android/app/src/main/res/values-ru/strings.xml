@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERADO por execution/gen_android_strings.py. No editar a mano. -->
+<resources>
+    <string name="subtitle">Превратите это устройство в беспроводной монитор</string>
+    <string name="searching">Поиск серверов в сети…</string>
+    <string name="no_servers">Серверы не найдены. Убедитесь, что вы в той же сети Wi-Fi.</string>
+    <string name="enter_pin">Введите PIN-код, показанный на сервере</string>
+    <string name="connect">Подключить</string>
+    <string name="pair">Сопрячь</string>
+    <string name="cancel">Отмена</string>
+    <string name="connecting">Подключение…</string>
+    <string name="pin_hint">6-значный PIN-код</string>
+    <string name="connect_manual">Подключиться по IP вручную</string>
+    <string name="manual_help">Введите IP-адрес сервера (например, 192.168.1.8) и PIN-код</string>
+    <string name="ip_hint">IP-адрес сервера</string>
+    <string name="manual_name">Вручную (%1$s)</string>
+    <string name="pin_wrong">Неверный PIN-код (осталось попыток: %1$d)</string>
+    <string name="error_msg">Ошибка: %1$s</string>
+    <string name="err_unexpected">Неожиданный ответ сервера</string>
+    <string name="err_handshake">Ошибка рукопожатия</string>
+    <string name="err_connection">Ошибка подключения</string>
+    <string name="disconnected">Отключено</string>
+    <string name="choose_monitor">Выберите монитор для просмотра</string>
+    <string name="view">Показать</string>
+    <string name="monitor_label">Монитор %1$d — %2$d×%3$d</string>
+    <string name="monitor_primary">%1$s (основной)</string>
+    <string name="language">Язык</string>
+    <string name="language_system">Как в системе</string>
+    <plurals name="servers_found">
+        <item quantity="one">Найден %d сервер</item>
+        <item quantity="few">Найдено %d сервера</item>
+        <item quantity="many">Найдено %d серверов</item>
+        <item quantity="other">Найдено %d сервера</item>
+    </plurals>
+</resources>

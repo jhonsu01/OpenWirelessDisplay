@@ -1,16 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- GENERADO por execution/gen_android_strings.py. No editar a mano. -->
 <resources>
-    <string name="app_name">OpenWirelessDisplay</string>
-    <string name="subtitle">Conviertete en monitor inalambrico</string>
-    <string name="searching">Buscando servidores en la red…</string>
-    <string name="no_servers">No se encontraron servidores. Asegurate de estar en la misma red Wi-Fi.</string>
-    <string name="enter_pin">Introduce el PIN que aparece en el servidor</string>
-    <string name="connect">Conectar</string>
-    <string name="pair">Emparejar</string>
-    <string name="cancel">Cancelar</string>
-    <string name="connecting">Conectando…</string>
-    <string name="pin_hint">PIN de 6 digitos</string>
-    <string name="connect_manual">Conectar por IP manualmente</string>
-    <string name="manual_help">Escribe la IP que muestra el servidor (ej: 192.168.1.8) y el PIN</string>
-    <string name="ip_hint">IP del servidor</string>
+    <string name="app_name" translatable="false">OpenWirelessDisplay</string>
+    <string name="subtitle">Turn this device into a wireless monitor</string>
+    <string name="searching">Searching for servers on the network…</string>
+    <string name="no_servers">No servers found. Make sure you are on the same Wi-Fi network.</string>
+    <string name="enter_pin">Enter the PIN shown on the server</string>
+    <string name="connect">Connect</string>
+    <string name="pair">Pair</string>
+    <string name="cancel">Cancel</string>
+    <string name="connecting">Connecting…</string>
+    <string name="pin_hint">6-digit PIN</string>
+    <string name="connect_manual">Connect by IP manually</string>
+    <string name="manual_help">Enter the IP shown by the server (e.g. 192.168.1.8) and the PIN</string>
+    <string name="ip_hint">Server IP</string>
+    <string name="manual_name">Manual (%1$s)</string>
+    <string name="pin_wrong">Wrong PIN (attempts left: %1$d)</string>
+    <string name="error_msg">Error: %1$s</string>
+    <string name="err_unexpected">Unexpected response from the server</string>
+    <string name="err_handshake">Handshake failed</string>
+    <string name="err_connection">Connection error</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="choose_monitor">Choose the monitor to view</string>
+    <string name="view">View</string>
+    <string name="monitor_label">Monitor %1$d — %2$d×%3$d</string>
+    <string name="monitor_primary">%1$s (Primary)</string>
+    <string name="language">Language</string>
+    <string name="language_system">System default</string>
+    <plurals name="servers_found">
+        <item quantity="one">%d server found</item>
+        <item quantity="other">%d servers found</item>
+    </plurals>
 </resources>

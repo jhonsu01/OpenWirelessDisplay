@@ -49,12 +49,10 @@ jobs:
           yes | sdkmanager --licenses >/dev/null || true
           sdkmanager "platforms;android-34" "build-tools;34.0.0" "platform-tools"
       - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
       - id: ver
         run: echo "version=$(jq -r .version version.json)" >> "$GITHUB_OUTPUT"
       - working-directory: client-android
-        run: gradle assembleDebug --no-daemon
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon
       - name: Renombrar APK con la version
         run: |
           mkdir -p dist

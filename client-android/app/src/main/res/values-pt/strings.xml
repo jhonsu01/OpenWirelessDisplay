@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GENERADO por execution/gen_android_strings.py. No editar a mano. -->
+<resources>
+    <string name="subtitle">Transforme este dispositivo em um monitor sem fio</string>
+    <string name="searching">Procurando servidores na rede…</string>
+    <string name="no_servers">Nenhum servidor encontrado. Verifique se você está na mesma rede Wi-Fi.</string>
+    <string name="enter_pin">Digite o PIN exibido no servidor</string>
+    <string name="connect">Conectar</string>
+    <string name="pair">Parear</string>
+    <string name="cancel">Cancelar</string>
+    <string name="connecting">Conectando…</string>
+    <string name="pin_hint">PIN de 6 dígitos</string>
+    <string name="connect_manual">Conectar por IP manualmente</string>
+    <string name="manual_help">Digite o IP exibido pelo servidor (ex.: 192.168.1.8) e o PIN</string>
+    <string name="ip_hint">IP do servidor</string>
+    <string name="manual_name">Manual (%1$s)</string>
+    <string name="pin_wrong">PIN incorreto (tentativas restantes: %1$d)</string>
+    <string name="error_msg">Erro: %1$s</string>
+    <string name="err_unexpected">Resposta inesperada do servidor</string>
+    <string name="err_handshake">Falha no handshake</string>
+    <string name="err_connection">Erro de conexão</string>
+    <string name="disconnected">Desconectado</string>
+    <string name="choose_monitor">Escolha o monitor para ver</string>
+    <string name="view">Ver</string>
+    <string name="monitor_label">Monitor %1$d — %2$d×%3$d</string>
+    <string name="monitor_primary">%1$s (Principal)</string>
+    <string name="language">Idioma</string>
+    <string name="language_system">Idioma do sistema</string>
+    <plurals name="servers_found">
+        <item quantity="one">%d servidor encontrado</item>
+        <item quantity="other">%d servidores encontrados</item>
+    </plurals>
+</resources>
