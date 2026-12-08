@@ -56,23 +56,109 @@ English · Español · Português · Français · Deutsch · Русский · �
   [`execution/gen_android_strings.py`](execution/gen_android_strings.py)（Android の
   `strings.xml` を生成）にあります。
 
+<!-- ARCH:START -->
 ## アーキテクチャ
 
-```
-  SERVER (Windows, .NET 8 / WPF)                 CLIENT (Android, Kotlin)
-  ┌───────────────────────────────┐            ┌───────────────────────────────┐
-  │ ScreenCapturer (GDI → JPEG)   │            │ DiscoveryManager (NsdManager) │
-  │ MdnsResponder (DNS-SD)        │  mDNS  ◄───┤  finds _openwdisplay._tcp    │
-  │ PinManager (6-digit PIN)      │            │ PIN dialog + monitor picker   │
-  │ StreamServer (TCP, 1 capturer │  TCP   ───►│ VideoClient (handshake + RX)  │
-  │   per client, live switching) │  frames    │ DisplayActivity (SurfaceView) │
-  │ InputInjector (SendInput)     │  ◄────     │ touch → coords 0..1           │
-  └───────────────────────────────┘  input     └───────────────────────────────┘
+2 つのアプリがどのように連携するかを示します。図は GitHub が描画し、各図のコントロールで拡大・移動・全画面表示ができます。
+
+### コンポーネント
+
+```mermaid
+flowchart LR
+  subgraph PC["Windows PC · サーバー（.NET 8 / WPF）"]
+    UI["ウィンドウ：PIN・モニター・言語"]
+    SS["StreamServer"]
+    PM["PinManager"]
+    SC["ScreenCapturer"]
+    II["InputInjector"]
+    MD["MdnsResponder"]
+    VDD["Virtual Display Driver（任意）"]
+  end
+  subgraph PH["Android スマートフォン · アプリ（Kotlin）"]
+    DM["DiscoveryManager"]
+    VC["VideoClient"]
+    DA["DisplayActivity"]
+  end
+  UI --> SS
+  SS --> PM
+  SS --> SC
+  SS --> II
+  VDD -. "仮想モニターを作成" .-> SC
+  MD -- "mDNS _openwdisplay._tcp" --> DM
+  DM --> VC
+  SS -- "TCP 7345 · JPEG フレーム" --> VC
+  VC --> DA
+  DA -- "タッチ" --> VC
+  VC -- "TCP 7345 · タッチ" --> SS
 ```
 
-バイナリ プロトコル（v2）：`[1 バイト 種別][4 バイト BE 長さ][データ]`。詳細は
-[`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) と
-[`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt) を参照してください。
+### ペアリングと配信の流れ
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as ユーザー
+  participant S as PC サーバー
+  participant A as Android アプリ
+  U->>S: 開始（PIN を表示）
+  S-->>A: mDNS 告知（または手動 IP）
+  U->>A: PC を選び PIN を入力
+  A->>S: HELLO
+  S-->>A: HELLO_ACK
+  A->>S: PIN
+  alt PIN が正しい
+    S-->>A: PIN_OK
+    S-->>A: MONITORS
+    A->>U: モニター選択
+    U->>A: モニターを選ぶ
+    A->>S: SELECT_MONITOR
+    loop 毎フレーム（約 12 fps）
+      S-->>A: FRAME
+      A->>S: INPUT
+    end
+  else PIN が違う（最大 5 回）
+    S-->>A: PIN_FAIL
+  end
+```
+
+### フレーム処理パイプライン（低遅延）
+
+```mermaid
+flowchart LR
+  A["モニターをキャプチャ（GDI）"] --> B["カーソルを描画"] --> C["≤ 1600 px に縮小"] --> D["JPEG エンコード"] --> E["TCP で送信"]
+  E --> F["最新フレームのみ保持"] --> G["JPEG デコード"] --> H["SurfaceView に描画"]
+  F -. "遅れたフレームを破棄" .-> F
+```
+
+スマートフォンは最新のフレームだけを保持します。デコードが遅れた場合、古いフレームは遅延として溜まらずに破棄されます。
+
+### 拡張モード
+
+```mermaid
+flowchart TD
+  E1["+ 仮想モニターを押す"] --> E2["公式 VDD をダウンロードしてインストーラーを開く（UAC）"] --> E3["Install Driver"] --> E4["ディスプレイの設定 → 拡張"] --> E5["↻ 一覧を更新 → 仮想モニターを選択"] --> E6["開始 → スマートフォンに新しいデスクトップ"]
+```
+
+### プロトコル メッセージ（v2）
+
+各メッセージは `[1 バイト 種別][4 バイト 長さ（ビッグエンディアン）][データ]` の形式で、1 本の TCP 接続（ポート 7345）でやり取りされます。
+
+| コード | 方向 | 意味 |
+|---|---|---|
+| `0x01 HELLO` | 📱 → 🖥️ | アプリが名乗る |
+| `0x81 HELLO_ACK` | 🖥️ → 📱 | サーバーが PIN を要求 |
+| `0x02 PIN` | 📱 → 🖥️ | 6 桁の PIN |
+| `0x82 PIN_OK` | 🖥️ → 📱 | ペアリング完了（+ 解像度・fps） |
+| `0x83 PIN_FAIL` | 🖥️ → 📱 | PIN が違う（+ 残り回数） |
+| `0x84 MONITORS` | 🖥️ → 📱 | モニター一覧 |
+| `0x03 SELECT_MONITOR` | 📱 → 🖥️ | 選んだモニター（ライブで変更可） |
+| `0x90 FRAME` | 🖥️ → 📱 | フレーム：幅・高さ・JPEG |
+| `0x10 INPUT` | 📱 → 🖥️ | タッチ：操作 + x, y（0..1） |
+| `0x7F BYE` | 📱 → 🖥️ | 切断 |
+| `0xFE ERROR` | 🖥️ → 📱 | エラー |
+
+ソースコード：[`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) · [`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt)。
+<!-- ARCH:END -->
 
 ## リポジトリ構成
 

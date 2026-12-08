@@ -57,23 +57,109 @@ English · Español · Português · Français · Deutsch · Русский · �
   [`execution/gen_android_strings.py`](execution/gen_android_strings.py) (genera los
   `strings.xml` de Android).
 
+<!-- ARCH:START -->
 ## Arquitectura
 
-```
-  SERVER (Windows, .NET 8 / WPF)                 CLIENT (Android, Kotlin)
-  ┌───────────────────────────────┐            ┌───────────────────────────────┐
-  │ ScreenCapturer (GDI → JPEG)   │            │ DiscoveryManager (NsdManager) │
-  │ MdnsResponder (DNS-SD)        │  mDNS  ◄───┤  finds _openwdisplay._tcp    │
-  │ PinManager (6-digit PIN)      │            │ PIN dialog + monitor picker   │
-  │ StreamServer (TCP, 1 capturer │  TCP   ───►│ VideoClient (handshake + RX)  │
-  │   per client, live switching) │  frames    │ DisplayActivity (SurfaceView) │
-  │ InputInjector (SendInput)     │  ◄────     │ touch → coords 0..1           │
-  └───────────────────────────────┘  input     └───────────────────────────────┘
+Cómo trabajan juntas las dos apps. GitHub dibuja los diagramas: usa sus controles para acercar, desplazarte o verlos a pantalla completa.
+
+### Componentes
+
+```mermaid
+flowchart LR
+  subgraph PC["PC Windows · servidor (.NET 8 / WPF)"]
+    UI["Ventana: PIN, monitor, idioma"]
+    SS["StreamServer"]
+    PM["PinManager"]
+    SC["ScreenCapturer"]
+    II["InputInjector"]
+    MD["MdnsResponder"]
+    VDD["Virtual Display Driver (opcional)"]
+  end
+  subgraph PH["Teléfono Android · app (Kotlin)"]
+    DM["DiscoveryManager"]
+    VC["VideoClient"]
+    DA["DisplayActivity"]
+  end
+  UI --> SS
+  SS --> PM
+  SS --> SC
+  SS --> II
+  VDD -. "crea un monitor virtual" .-> SC
+  MD -- "mDNS _openwdisplay._tcp" --> DM
+  DM --> VC
+  SS -- "TCP 7345 · cuadros JPEG" --> VC
+  VC --> DA
+  DA -- "toques" --> VC
+  VC -- "TCP 7345 · toques" --> SS
 ```
 
-Protocolo binario (v2): `[1 byte Tipo][4 bytes BE Longitud][Datos]`. Ver
-[`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) y
-[`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt).
+### Flujo de emparejamiento y transmisión
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as Usuario
+  participant S as Servidor PC
+  participant A as App Android
+  U->>S: Iniciar (muestra el PIN)
+  S-->>A: Anuncio mDNS (o IP manual)
+  U->>A: Elige el PC y escribe el PIN
+  A->>S: HELLO
+  S-->>A: HELLO_ACK
+  A->>S: PIN
+  alt PIN correcto
+    S-->>A: PIN_OK
+    S-->>A: MONITORS
+    A->>U: Selector de monitor
+    U->>A: Elige un monitor
+    A->>S: SELECT_MONITOR
+    loop Cada cuadro (~12 fps)
+      S-->>A: FRAME
+      A->>S: INPUT
+    end
+  else PIN incorrecto (máx. 5 intentos)
+    S-->>A: PIN_FAIL
+  end
+```
+
+### Canal de cuadros (baja latencia)
+
+```mermaid
+flowchart LR
+  A["Capturar monitor (GDI)"] --> B["Dibujar cursor"] --> C["Reescalar ≤ 1600 px"] --> D["Codificar JPEG"] --> E["Enviar por TCP"]
+  E --> F["Guardar solo el último cuadro"] --> G["Decodificar JPEG"] --> H["Pintar en SurfaceView"]
+  F -. "descarta cuadros atrasados" .-> F
+```
+
+El teléfono conserva solo el cuadro más reciente: si la decodificación se atrasa, los cuadros viejos se descartan en lugar de acumularse como retraso.
+
+### Modo extendido
+
+```mermaid
+flowchart TD
+  E1["Pulsar + Monitor virtual"] --> E2["Descarga el VDD oficial y abre su instalador (UAC)"] --> E3["Install Driver"] --> E4["Configuración de pantalla → Extender"] --> E5["↻ Actualizar lista → elegir el monitor virtual"] --> E6["Iniciar → el teléfono muestra un escritorio nuevo"]
+```
+
+### Mensajes del protocolo (v2)
+
+Cada mensaje es `[1 byte tipo][4 bytes longitud big-endian][datos]` sobre una única conexión TCP (puerto 7345).
+
+| Código | Dirección | Significado |
+|---|---|---|
+| `0x01 HELLO` | 📱 → 🖥️ | La app se presenta |
+| `0x81 HELLO_ACK` | 🖥️ → 📱 | El servidor pide el PIN |
+| `0x02 PIN` | 📱 → 🖥️ | PIN de 6 dígitos |
+| `0x82 PIN_OK` | 🖥️ → 📱 | Emparejado (+ resolución, fps) |
+| `0x83 PIN_FAIL` | 🖥️ → 📱 | PIN incorrecto (+ intentos restantes) |
+| `0x84 MONITORS` | 🖥️ → 📱 | Lista de monitores |
+| `0x03 SELECT_MONITOR` | 📱 → 🖥️ | Monitor elegido (cambiable en vivo) |
+| `0x90 FRAME` | 🖥️ → 📱 | Cuadro: ancho, alto, JPEG |
+| `0x10 INPUT` | 📱 → 🖥️ | Toque: acción + x, y (0..1) |
+| `0x7F BYE` | 📱 → 🖥️ | Desconexión |
+| `0xFE ERROR` | 🖥️ → 📱 | Error |
+
+Código fuente: [`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) · [`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt).
+<!-- ARCH:END -->
 
 ## Estructura del repositorio
 

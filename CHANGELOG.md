@@ -9,6 +9,11 @@ que toma `version.json` como fuente unica de verdad y la propaga al servidor
 (.NET / MSI) y al cliente (Android `versionName`/`versionCode`).
 
 ## [Unreleased]
+### Docs
+- **Sección de arquitectura con diagramas Mermaid en los 9 README** (con zoom y pantalla completa en
+  GitHub): componentes, secuencia de emparejamiento y transmisión, canal de cuadros de baja latencia,
+  flujo del modo extendido y tabla de mensajes del protocolo v2. Generada desde una sola plantilla con
+  `execution/gen_readme_architecture.py` y validada con `mermaid-cli` (36 diagramas).
 
 ## [0.3.0] - 2026-12-08
 ### Added

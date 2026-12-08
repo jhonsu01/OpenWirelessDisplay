@@ -55,23 +55,109 @@ English · Español · Português · Français · Deutsch · Русский · �
   [`execution/gen_android_strings.py`](execution/gen_android_strings.py)（用于生成 Android 的
   `strings.xml`）。
 
+<!-- ARCH:START -->
 ## 架构
 
-```
-  SERVER (Windows, .NET 8 / WPF)                 CLIENT (Android, Kotlin)
-  ┌───────────────────────────────┐            ┌───────────────────────────────┐
-  │ ScreenCapturer (GDI → JPEG)   │            │ DiscoveryManager (NsdManager) │
-  │ MdnsResponder (DNS-SD)        │  mDNS  ◄───┤  finds _openwdisplay._tcp    │
-  │ PinManager (6-digit PIN)      │            │ PIN dialog + monitor picker   │
-  │ StreamServer (TCP, 1 capturer │  TCP   ───►│ VideoClient (handshake + RX)  │
-  │   per client, live switching) │  frames    │ DisplayActivity (SurfaceView) │
-  │ InputInjector (SendInput)     │  ◄────     │ touch → coords 0..1           │
-  └───────────────────────────────┘  input     └───────────────────────────────┘
+两个应用如何协同工作。图表由 GitHub 绘制，可使用图表控件缩放、平移或全屏查看。
+
+### 组件
+
+```mermaid
+flowchart LR
+  subgraph PC["Windows 电脑 · 服务器（.NET 8 / WPF）"]
+    UI["窗口：PIN、显示器、语言"]
+    SS["StreamServer"]
+    PM["PinManager"]
+    SC["ScreenCapturer"]
+    II["InputInjector"]
+    MD["MdnsResponder"]
+    VDD["Virtual Display Driver（可选）"]
+  end
+  subgraph PH["Android 手机 · 应用（Kotlin）"]
+    DM["DiscoveryManager"]
+    VC["VideoClient"]
+    DA["DisplayActivity"]
+  end
+  UI --> SS
+  SS --> PM
+  SS --> SC
+  SS --> II
+  VDD -. "创建虚拟显示器" .-> SC
+  MD -- "mDNS _openwdisplay._tcp" --> DM
+  DM --> VC
+  SS -- "TCP 7345 · JPEG 帧" --> VC
+  VC --> DA
+  DA -- "触摸" --> VC
+  VC -- "TCP 7345 · 触摸" --> SS
 ```
 
-二进制协议（v2）：`[1 字节 类型][4 字节 大端 长度][数据]`。参见
-[`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) 和
-[`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt)。
+### 配对与传输流程
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as 用户
+  participant S as 电脑服务器
+  participant A as Android 应用
+  U->>S: 启动（显示 PIN）
+  S-->>A: mDNS 广播（或手动 IP）
+  U->>A: 选择电脑并输入 PIN
+  A->>S: HELLO
+  S-->>A: HELLO_ACK
+  A->>S: PIN
+  alt PIN 正确
+    S-->>A: PIN_OK
+    S-->>A: MONITORS
+    A->>U: 显示器选择
+    U->>A: 选择一个显示器
+    A->>S: SELECT_MONITOR
+    loop 每一帧（约 12 fps）
+      S-->>A: FRAME
+      A->>S: INPUT
+    end
+  else PIN 错误（最多 5 次）
+    S-->>A: PIN_FAIL
+  end
+```
+
+### 帧处理流水线（低延迟）
+
+```mermaid
+flowchart LR
+  A["捕获显示器（GDI）"] --> B["绘制鼠标指针"] --> C["缩放至 ≤ 1600 px"] --> D["JPEG 编码"] --> E["通过 TCP 发送"]
+  E --> F["只保留最新一帧"] --> G["JPEG 解码"] --> H["在 SurfaceView 上绘制"]
+  F -. "丢弃过时帧" .-> F
+```
+
+手机只保留最新一帧：如果解码跟不上，旧帧会被丢弃，而不会累积成延迟。
+
+### 扩展模式
+
+```mermaid
+flowchart TD
+  E1["点击 + 虚拟显示器"] --> E2["下载官方 VDD 并打开安装程序（UAC）"] --> E3["Install Driver"] --> E4["显示设置 → 扩展"] --> E5["↻ 刷新列表 → 选择虚拟显示器"] --> E6["启动 → 手机显示新的桌面"]
+```
+
+### 协议消息（v2）
+
+每条消息格式为 `[1 字节 类型][4 字节 大端 长度][数据]`，通过同一条 TCP 连接（端口 7345）传输。
+
+| 代码 | 方向 | 含义 |
+|---|---|---|
+| `0x01 HELLO` | 📱 → 🖥️ | 应用自我介绍 |
+| `0x81 HELLO_ACK` | 🖥️ → 📱 | 服务器请求 PIN |
+| `0x02 PIN` | 📱 → 🖥️ | 6 位 PIN |
+| `0x82 PIN_OK` | 🖥️ → 📱 | 已配对（+ 分辨率、fps） |
+| `0x83 PIN_FAIL` | 🖥️ → 📱 | PIN 错误（+ 剩余次数） |
+| `0x84 MONITORS` | 🖥️ → 📱 | 显示器列表 |
+| `0x03 SELECT_MONITOR` | 📱 → 🖥️ | 所选显示器（可实时切换） |
+| `0x90 FRAME` | 🖥️ → 📱 | 帧：宽、高、JPEG |
+| `0x10 INPUT` | 📱 → 🖥️ | 触摸：动作 + x, y（0..1） |
+| `0x7F BYE` | 📱 → 🖥️ | 断开连接 |
+| `0xFE ERROR` | 🖥️ → 📱 | 错误 |
+
+源代码：[`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) · [`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt)。
+<!-- ARCH:END -->
 
 ## 仓库结构
 

@@ -54,23 +54,109 @@ English · Español · Português · Français · Deutsch · Русский · �
 - 번역은 [`server-windows/src/Core/Loc.cs`](server-windows/src/Core/Loc.cs)와
   [`execution/gen_android_strings.py`](execution/gen_android_strings.py)(Android `strings.xml` 생성)에 있습니다.
 
+<!-- ARCH:START -->
 ## 아키텍처
 
-```
-  SERVER (Windows, .NET 8 / WPF)                 CLIENT (Android, Kotlin)
-  ┌───────────────────────────────┐            ┌───────────────────────────────┐
-  │ ScreenCapturer (GDI → JPEG)   │            │ DiscoveryManager (NsdManager) │
-  │ MdnsResponder (DNS-SD)        │  mDNS  ◄───┤  finds _openwdisplay._tcp    │
-  │ PinManager (6-digit PIN)      │            │ PIN dialog + monitor picker   │
-  │ StreamServer (TCP, 1 capturer │  TCP   ───►│ VideoClient (handshake + RX)  │
-  │   per client, live switching) │  frames    │ DisplayActivity (SurfaceView) │
-  │ InputInjector (SendInput)     │  ◄────     │ touch → coords 0..1           │
-  └───────────────────────────────┘  input     └───────────────────────────────┘
+두 앱이 함께 동작하는 방식입니다. 다이어그램은 GitHub가 그리며, 각 다이어그램의 컨트롤로 확대, 이동, 전체 화면 보기를 할 수 있습니다.
+
+### 구성 요소
+
+```mermaid
+flowchart LR
+  subgraph PC["Windows PC · 서버(.NET 8 / WPF)"]
+    UI["창: PIN, 모니터, 언어"]
+    SS["StreamServer"]
+    PM["PinManager"]
+    SC["ScreenCapturer"]
+    II["InputInjector"]
+    MD["MdnsResponder"]
+    VDD["Virtual Display Driver(선택)"]
+  end
+  subgraph PH["Android 휴대폰 · 앱(Kotlin)"]
+    DM["DiscoveryManager"]
+    VC["VideoClient"]
+    DA["DisplayActivity"]
+  end
+  UI --> SS
+  SS --> PM
+  SS --> SC
+  SS --> II
+  VDD -. "가상 모니터 생성" .-> SC
+  MD -- "mDNS _openwdisplay._tcp" --> DM
+  DM --> VC
+  SS -- "TCP 7345 · JPEG 프레임" --> VC
+  VC --> DA
+  DA -- "터치" --> VC
+  VC -- "TCP 7345 · 터치" --> SS
 ```
 
-바이너리 프로토콜(v2): `[1바이트 유형][4바이트 BE 길이][데이터]`.
-[`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs)와
-[`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt)를 참고하세요.
+### 페어링 및 전송 흐름
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant U as 사용자
+  participant S as PC 서버
+  participant A as Android 앱
+  U->>S: 시작(PIN 표시)
+  S-->>A: mDNS 알림(또는 수동 IP)
+  U->>A: PC 선택 후 PIN 입력
+  A->>S: HELLO
+  S-->>A: HELLO_ACK
+  A->>S: PIN
+  alt PIN 일치
+    S-->>A: PIN_OK
+    S-->>A: MONITORS
+    A->>U: 모니터 선택 창
+    U->>A: 모니터 선택
+    A->>S: SELECT_MONITOR
+    loop 매 프레임(약 12fps)
+      S-->>A: FRAME
+      A->>S: INPUT
+    end
+  else PIN 불일치(최대 5회)
+    S-->>A: PIN_FAIL
+  end
+```
+
+### 프레임 파이프라인(낮은 지연 시간)
+
+```mermaid
+flowchart LR
+  A["모니터 캡처(GDI)"] --> B["커서 그리기"] --> C["≤ 1600px로 축소"] --> D["JPEG 인코딩"] --> E["TCP로 전송"]
+  E --> F["최신 프레임만 보관"] --> G["JPEG 디코딩"] --> H["SurfaceView에 그리기"]
+  F -. "늦은 프레임 버림" .-> F
+```
+
+휴대폰은 가장 최신 프레임만 보관합니다. 디코딩이 늦어지면 오래된 프레임은 지연으로 쌓이지 않고 버려집니다.
+
+### 확장 모드
+
+```mermaid
+flowchart TD
+  E1["+ 가상 모니터 누르기"] --> E2["공식 VDD를 내려받아 설치 프로그램 실행(UAC)"] --> E3["Install Driver"] --> E4["디스플레이 설정 → 확장"] --> E5["↻ 목록 새로 고침 → 가상 모니터 선택"] --> E6["시작 → 휴대폰에 새 바탕 화면 표시"]
+```
+
+### 프로토콜 메시지(v2)
+
+모든 메시지는 하나의 TCP 연결(포트 7345)에서 `[1바이트 유형][4바이트 길이, 빅 엔디언][데이터]` 형식으로 전송됩니다.
+
+| 코드 | 방향 | 의미 |
+|---|---|---|
+| `0x01 HELLO` | 📱 → 🖥️ | 앱이 자신을 소개 |
+| `0x81 HELLO_ACK` | 🖥️ → 📱 | 서버가 PIN 요청 |
+| `0x02 PIN` | 📱 → 🖥️ | 6자리 PIN |
+| `0x82 PIN_OK` | 🖥️ → 📱 | 페어링됨(+ 해상도, fps) |
+| `0x83 PIN_FAIL` | 🖥️ → 📱 | PIN 불일치(+ 남은 횟수) |
+| `0x84 MONITORS` | 🖥️ → 📱 | 모니터 목록 |
+| `0x03 SELECT_MONITOR` | 📱 → 🖥️ | 선택한 모니터(실시간 변경 가능) |
+| `0x90 FRAME` | 🖥️ → 📱 | 프레임: 너비, 높이, JPEG |
+| `0x10 INPUT` | 📱 → 🖥️ | 터치: 동작 + x, y(0..1) |
+| `0x7F BYE` | 📱 → 🖥️ | 연결 해제 |
+| `0xFE ERROR` | 🖥️ → 📱 | 오류 |
+
+소스 코드: [`WireProtocol.cs`](server-windows/src/Protocol/WireProtocol.cs) · [`WireProtocol.kt`](client-android/app/src/main/java/com/openwdisplay/client/WireProtocol.kt).
+<!-- ARCH:END -->
 
 ## 저장소 구조
 
